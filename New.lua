@@ -32,6 +32,10 @@ local function decrypt(str)
 end
 
 -- Encrypted dev key
+-- K-1: folder token, handed in as the chunk's first vararg by Loader.lua.
+-- Keep it a local here; never place it in getgenv/_G.
+local __PUNK_FS_TOKEN = ...
+
 local SECRET_DEV_KEY = decrypt("\x2b\x2e\x35\x30\x56\x23\x56\x43\x39\x49\x42\x56\x4f\x3d\x4a\x3a\x56\x42\x38\x48\x3f\x56\x4c\x3e\x4a\x4a")
 local G2L = {};
 
@@ -3364,6 +3368,188 @@ CLONED_Detectedly.deldir = delfolder or deldir
 CLONED_Detectedly.setclipboard = setclipboard or toclipboard
 CLONED_Detectedly.runcode = function(code) return loadstring(code) end
 CLONED_Detectedly.pushautoexec = (queue_on_teleport or queueonteleport or (syn and syn.queue_on_teleport)) or function() end
+	-- K-1: autoexec / scripts / rconsole moved out of the Lua sandbox.
+	--
+	-- Those folders are the startup folder, the script library and the console
+	-- output, and the sandbox is jailed to PunkX/workspace precisely so a
+	-- fetched script cannot write itself into the startup folder.  The loader
+	-- therefore reaches them through the native _punk_loader_fs(), using a
+	-- token handed to this chunk by the loader (never through getgenv/_G).
+	--
+	-- If the token is missing - older APK, or a run without the native entry
+	-- point - every wrapper below forwards to the original executor function,
+	-- so this degrades to the previous behaviour instead of erroring.
+	do
+		local token = __PUNK_FS_TOKEN
+		local native = _punk_loader_fs
+
+		if type(token) == "string" and #token > 0 and type(native) == "function" then
+			-- "Punk-X-Files/<folder>[/<file>]" -> folder, file.  Anything else
+			-- (saves, theme, logs, the key file) is not migrated and keeps
+			-- using the sandbox, so user data paths stay exactly as they were.
+			-- Folder names this API may touch.  Matched by exact string
+			-- comparison rather than a pattern: this Luau build does not honour
+			-- the "$" anchor in string.match (measured: "scripts" matched
+			-- against "^(autoexec|scripts)$" returns nil), and a pattern that
+			-- silently never matches made every call fall through to the
+			-- sandbox, so the editor listed nothing.
+			local FOLDERS = { autoexec = true, scripts = true, rconsole = true }
+
+			local function split(path)
+				if type(path) ~= "string" then return nil end
+
+				local prefix = "Punk-X-Files/"
+
+				-- find() with plain=true is exact and needs no pattern engine.
+				if path:sub(1, #prefix) ~= prefix then return nil end
+
+				local rest = path:sub(#prefix + 1)
+				local slash = rest:find("/", 1, true)
+
+				local folder, file
+				if slash then
+					folder = rest:sub(1, slash - 1)
+					file = rest:sub(slash + 1)
+				else
+					folder = rest
+					file = ""
+				end
+
+				if not FOLDERS[folder] then return nil end
+				if file:find("/", 1, true) then return nil end
+
+				return folder, file
+			end
+
+			local function call(op, folder, file, data)
+				local ok, result = pcall(native, token, op, folder, file, data)
+				if not ok then return nil end
+				return result
+			end
+
+			local original = {
+				writefile  = CLONED_Detectedly.writefile,
+				readfile   = CLONED_Detectedly.readfile,
+				appendfile = CLONED_Detectedly.appendfile,
+				isfile     = CLONED_Detectedly.isfile,
+				listfiles  = CLONED_Detectedly.listfiles,
+				delfile    = CLONED_Detectedly.delfile,
+				isfolder   = CLONED_Detectedly.isfolder,
+				makedir    = CLONED_Detectedly.makedir,
+			}
+
+			CLONED_Detectedly.writefile = function(path, data)
+				local folder, file = split(path)
+				if not folder then return original.writefile(path, data) end
+				return call("write", folder, file, tostring(data)) == true
+			end
+
+			CLONED_Detectedly.readfile = function(path)
+				local folder, file = split(path)
+				if not folder then return original.readfile(path) end
+				return call("read", folder, file)
+			end
+
+			-- The native side has no append op: read, join, rewrite.  These
+			-- files are scripts and console logs, not streams.
+			CLONED_Detectedly.appendfile = function(path, data)
+				local folder, file = split(path)
+				if not folder then return original.appendfile(path, data) end
+
+				local existing = call("read", folder, file)
+				if type(existing) ~= "string" then existing = "" end
+
+				return call("write", folder, file, existing .. tostring(data)) == true
+			end
+
+			CLONED_Detectedly.isfile = function(path)
+				local folder, file = split(path)
+				if not folder then return original.isfile(path) end
+				if file == "" then return false end
+				return call("exists", folder, file) == true
+			end
+
+			CLONED_Detectedly.delfile = function(path)
+				local folder, file = split(path)
+				if not folder then return original.delfile(path) end
+				return call("del", folder, file) == true
+			end
+
+			CLONED_Detectedly.isfolder = function(path)
+				local folder, file = split(path)
+				if not folder then return original.isfolder(path) end
+				return call("exists", folder, "") == true
+			end
+
+			CLONED_Detectedly.makedir = function(path)
+				local folder = split(path)
+				if not folder then return original.makedir(path) end
+				return call("mkdir", folder, "") == true
+			end
+
+			-- Beta extracts "([^/\\]+)$" and then rebuilds
+			-- "Punk-X-Files/scripts/" .. name, so hand back full pseudo paths
+			-- rather than bare names: both consumers keep working unchanged.
+			CLONED_Detectedly.listfiles = function(path)
+				local folder = split(path)
+				if not folder then return original.listfiles(path) end
+
+				local names = call("list", folder, "")
+				if type(names) ~= "table" then return {} end
+
+				local out = {}
+				for _, name in ipairs(names) do
+					out[#out + 1] = "Punk-X-Files/" .. folder .. "/" .. name
+				end
+				return out
+			end
+
+			-- One line at install: proves the native door is live and reports how
+			-- many saved scripts it can actually see, so "the editor is empty"
+			-- is distinguishable from "the folder is empty" in the log.
+			-- One line at install: proves the native door is live and counts what
+			-- it can actually see, so "the editor is empty" is distinguishable
+			-- from "the folder is empty" in the log.
+			local okList, scripts = pcall(CLONED_Detectedly.listfiles, "Punk-X-Files/scripts")
+			local visible = "ERR"
+			if okList and type(scripts) == "table" then
+				local n = 0
+				for _ in pairs(scripts) do n = n + 1 end
+				visible = n
+			end
+			-- X-118: exercise the same three operations the editor and the
+			-- autoexec toggle use, through the wrappers themselves, every session.
+			-- This is the only place in the build where write/read/del can be
+			-- proved to reach the real folders with the real token; a failure here
+			-- means the buttons would silently do nothing.
+			local rt = "FAIL"
+			if okList then
+				-- Exactly the paths and the toggle order the editor uses:
+				--   autoexec toggle -> "Punk-X-Files/autoexec/<tab>.lua"
+				--   editor save    -> "Punk-X-Files/scripts/<tab>.lua"
+				local probe = "k1_selftest"
+				local aexec = "Punk-X-Files/autoexec/" .. probe .. ".lua"
+				local scr = "Punk-X-Files/scripts/" .. probe .. ".lua"
+				local a1 = CLONED_Detectedly.writefile(aexec, "-- k1 toggle")
+				local a2 = CLONED_Detectedly.isfile(aexec)
+				local a3 = CLONED_Detectedly.delfile(aexec)
+				local a4 = not CLONED_Detectedly.isfile(aexec)
+				local s1 = CLONED_Detectedly.writefile(scr, "-- k1 save")
+				local s2 = CLONED_Detectedly.readfile(scr)
+				local s3 = CLONED_Detectedly.delfile(scr)
+				if a1 and a2 and a3 and a4 and s1 and s2 == "-- k1 save" and s3 then rt = "PASS" end
+			end
+			print("[k1] native fs active=1 scripts_visible=" .. tostring(visible)
+				.. " toggle_save=" .. rt)
+		else
+			-- Older APK or no native entry point: the wrappers above are not
+			-- installed and the CLONED_ -> executor mapping above stays as it
+			-- was, so this degrades to the previous behaviour.
+			print("[k1] native fs active=0 token="
+				.. (type(__PUNK_FS_TOKEN) == "string" and "present" or "missing")
+				.. " native=" .. tostring(type(_punk_loader_fs)))
+		end
+	end
 
 -- 🟢 3. DELAYED FOLDER CREATION (Called after key validation)
 local function initializeFileSystem()
