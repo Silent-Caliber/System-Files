@@ -181,7 +181,16 @@ function KeySystem.OpenGetKey()
 end
 
 -- // FUNCTION 2: Validate Key (WITH SILENT MODE TO PREVENT DUPLICATE WEBHOOKS) //
-function KeySystem.Validate(key, Premium_Verification, silent)
+-- X-163: `requestFn` is supplied ONLY by the periodic revalidation loop.
+--
+-- Startup, the loader's own fetches and this function's own default all use the
+-- blocking `httpRequest`, which is correct there because they run before the
+-- pump is servicing that thread.  The loop passes `request_wait`, which is the
+-- async variant, because by then the pump is live.
+--
+-- FOURTH and optional, so the existing 1-, 2- and 3-argument call sites
+-- (Main.lua, New.lua) are untouched.
+function KeySystem.Validate(key, Premium_Verification, silent, requestFn)
     if not httpRequest then return false, "Executor missing HTTP" end
     
     -- 1. Clean Key
@@ -201,18 +210,32 @@ function KeySystem.Validate(key, Premium_Verification, silent)
     -- 🛡️ ANTI-DETECTION: GENERIC USER-AGENT
     -- ==========================================
     -- 3. Send Request
-    local success, response = pcall(function()
-        return httpRequest({
-            Url = API.baseURL .. "/keys/validate",
-            Method = "POST",
-            Headers = {
-                ["Content-Type"] = "application/json",
+    --
+    -- device_measured: an auth decision was once taken from a 200 response whose
+    -- request had NO Content-Type, and Panda answered
+    --   {"Authenticated_Status":"Failed","Note":"ServiceID is required"}
+    -- because it does not parse an untyped body at all.  That reads exactly like
+    -- "the key was rejected" and cost hours.  So the decision logs status= and
+    -- whether a content-type was actually sent: a malformed REQUEST must be
+    -- distinguishable from a refused KEY in the log itself.
+    local reqHeaders = {
+        ["Content-Type"] = "application/json",
                 -- A Windows token on Android is what WAF rules key on;
                 -- a plain mobile browser UA is what the site serves normally.
-                ["User-Agent"] = "Mozilla/5.0 (Linux; Android 16; Mobile) "
-                    .. "AppleWebKit/537.36 (KHTML, like Gecko) "
-                    .. "Chrome/131.0.0.0 Mobile Safari/537.36"
-            },
+        ["User-Agent"] = "Mozilla/5.0 (Linux; Android 16; Mobile) "
+            .. "AppleWebKit/537.36 (KHTML, like Gecko) "
+            .. "Chrome/131.0.0.0 Mobile Safari/537.36"
+    }
+
+    local sentContentType = type(reqHeaders["Content-Type"]) == "string"
+
+    local transport = (type(requestFn) == "function") and requestFn or httpRequest
+
+    local success, response = pcall(function()
+        return transport({
+            Url = API.baseURL .. "/keys/validate",
+            Method = "POST",
+            Headers = reqHeaders,
             Body = HttpService:JSONEncode(requestBody)
         })
     end)
@@ -243,6 +266,15 @@ function KeySystem.Validate(key, Premium_Verification, silent)
     -- 5. Check Authentication
     local isAuthenticated = data.Authenticated_Status == "Success"
     local isPremium = data.Key_Premium or false
+
+    -- The rule: an auth decision must state status= and whether a content-type
+    -- was sent, so a MALFORMED REQUEST cannot be read as a REJECTED KEY.  A
+    -- server that refuses to parse the body still answers 200 with a rejection
+    -- note, and without this line that is indistinguishable from a dead key.
+    print("[auth] decision ok=" .. tostring(isAuthenticated)
+        .. " status=" .. tostring(response.StatusCode or response.Status or "n/a")
+        .. " content_type=" .. (sentContentType and "1" or "0")
+        .. " note=" .. tostring(data.Note or "-"))
     
     -- 6. Apply Premium Verification (if requested)
     local isValid = isAuthenticated
