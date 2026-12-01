@@ -250,17 +250,43 @@ function KeySystem.Validate(key, Premium_Verification, silent, requestFn)
                 message = "Connection Error"
             })
         end
-        return false, "Connection Error" 
+        -- X-168: NO ANSWER (nil), not a refusal (false).
+        --
+        -- A transport failure used to return bare `false`, which every caller
+        -- reads as "the server said invalid" - so a dropped connection deleted the
+        -- record AND locked the session mid-game.  Three states are required:
+        --   true  the server said valid
+        --   false the server PARSED a refusal   -> lock
+        --   nil   no answer at all              -> retry, never lock
+        print("[auth] decision ok=nil status=0 content_type="
+            .. (sentContentType and "1" or "0") .. " note=no-answer")
+        return nil, "Connection Error"
     end
     
+    -- X-168: a timeout is "no answer".  request_wait marks it NoAnswer precisely
+    -- so this function does not have to infer it from StatusCode == 0, which is
+    -- also what a successful HTTP 000 would look like.
+    if type(response) == "table" and (response.NoAnswer or response.TimedOut) then
+        print("[auth] decision ok=nil status=timeout content_type="
+            .. (sentContentType and "1" or "0") .. " note=no-answer")
+        return nil, "Connection Error"
+    end
+
     -- 4. Decode JSON
     local data = nil
     local decodeSuccess = pcall(function() 
         data = HttpService:JSONDecode(response.Body) 
     end)
     
-    if not decodeSuccess or not data then 
-        return false, "Invalid JSON response" 
+    if not decodeSuccess or not data then
+        -- An unparseable body is also "no answer": the server replied, but not
+        -- with a decision.  Locking on this would punish a captive portal or a
+        -- proxy error page exactly like a revoked key.
+        print("[auth] decision ok=nil status="
+            .. tostring(response.StatusCode or "n/a")
+            .. " content_type=" .. (sentContentType and "1" or "0")
+            .. " note=unparseable")
+        return nil, "Invalid JSON response"
     end
     
     -- 5. Check Authentication
