@@ -181,8 +181,24 @@ function KeySystem.OpenGetKey()
 end
 
 -- // FUNCTION 2: Validate Key (WITH SILENT MODE TO PREVENT DUPLICATE WEBHOOKS) //
-function KeySystem.Validate(key, Premium_Verification, silent)
-    if not httpRequest then return false, "Executor missing HTTP" end
+-- X-159: `requestFn` lets the CALLER supply its own transport.
+--
+-- device_measured: `httpRequest` above is captured when this chunk loads, so
+-- Validate always used that reference.  The loader's async path
+-- (_punk_http_async) lives only in the loader's environment, and widening it to
+-- every user script to make this work would hand an off-thread HTTP primitive to
+-- code that has no business calling it.  Passing the function in keeps it
+-- private: the loader passes what it has, every other caller passes nothing and
+-- gets the behaviour it always had.
+--
+-- The parameter is FOURTH and optional, so the existing 1-, 2- and 3-argument
+-- call sites (Main.lua, New.lua) are untouched.
+function KeySystem.Validate(key, Premium_Verification, silent, requestFn)
+    -- Resolved per call, not captured: the caller may pass one, and a captured
+    -- global would otherwise win silently (X-156).
+    local transport = (type(requestFn) == "function") and requestFn or httpRequest
+
+    if not transport then return false, "Executor missing HTTP" end
     
     -- 1. Clean Key
     if not key then return false, "No key provided" end
@@ -202,7 +218,7 @@ function KeySystem.Validate(key, Premium_Verification, silent)
     -- ==========================================
     -- 3. Send Request
     local success, response = pcall(function()
-        return httpRequest({
+        return transport({
             Url = API.baseURL .. "/keys/validate",
             Method = "POST",
             Headers = {
