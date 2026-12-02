@@ -181,12 +181,16 @@ function KeySystem.OpenGetKey()
 end
 
 -- // FUNCTION 2: Validate Key (WITH SILENT MODE TO PREVENT DUPLICATE WEBHOOKS) //
--- X-163: `requestFn` is supplied ONLY by the periodic revalidation loop.
+-- X-163: `requestFn` selects the transport.
 --
--- Startup, the loader's own fetches and this function's own default all use the
--- blocking `httpRequest`, which is correct there because they run before the
--- pump is servicing that thread.  The loop passes `request_wait`, which is the
--- async variant, because by then the pump is live.
+-- The loader's startup check uses the blocking `httpRequest`, which is correct
+-- there because it runs before the pump is servicing that thread.  The periodic
+-- revalidation loop passes `request_wait`, the async variant, because by then
+-- the pump is live.
+--
+-- X-181: New.lua no longer calls this at all on a normal launch - the loader
+-- marked the key it already authorized.  Its fallback (a launch with no mark)
+-- passes `request_wait` too, so no call site blocks on the script thread.
 --
 -- FOURTH and optional, so the existing 1-, 2- and 3-argument call sites
 -- (Main.lua, New.lua) are untouched.
