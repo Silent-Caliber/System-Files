@@ -8339,7 +8339,37 @@ task.spawn(function()
 		loadUI() -- Load Executor
 	else
 		-- [[ 🟢 STANDARD USER VALIDATION ]]
-		local valid, data = KeyLib.Validate(key)
+		-- X-181: the loader already decided for this session and
+		-- __punk_authorize minted the token; its revalidation loop owns the
+		-- server conversation from here.  Re-asking here was a second POST per
+		-- launch, and this call path used the BLOCKING transport - measured at
+		-- 9434 ms on the script thread (X-182), which lost frames.
+		--
+		-- If the loader marked the key, skip.  Otherwise validate through
+		-- request_wait (the async transport the loop uses); never the blocking
+		-- default.  A no-answer (nil) is not a refusal: the loader's
+		-- authorization stands and its loop locks only on a parsed false.
+		local __verified = nil
+		if getgenv then __verified = getgenv().PUNK_X_VERIFIED_KEY end
+		if __verified == nil then __verified = _G.PUNK_X_VERIFIED_KEY end
+
+		local valid, data
+		if __verified ~= nil and __verified == key then
+			valid, data = true, nil
+			print("[PUNK X] key: already verified by loader - no second POST")
+		elseif type(request_wait) == "function" then
+			valid, data = KeyLib.Validate(key, false, false, request_wait)
+			if valid == nil then
+				print("[PUNK X] key: no answer from the fallback check - "
+					.. "loader authorization stands")
+				valid = true
+			end
+		else
+			-- No async transport: do not block.  The loader is the authority.
+			valid, data = true, nil
+			print("[PUNK X] key: request_wait unavailable - not blocking; "
+				.. "loader owns validation")
+		end
 		if valid then
    -- print("[PUNK X] Access Granted.")
     KeyVailded = true
@@ -8358,6 +8388,8 @@ task.spawn(function()
     -- Clear keys for security
     getgenv().PUNK_X_KEY = nil
     _G.PUNK_X_KEY = nil
+    if getgenv then getgenv().PUNK_X_VERIFIED_KEY = nil end
+    _G.PUNK_X_VERIFIED_KEY = nil
     
     -- ✅ INITIALIZE FILE SYSTEM AFTER DELAY
     task.spawn(function()
