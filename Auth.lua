@@ -188,9 +188,10 @@ end
 -- revalidation loop passes `request_wait`, the async variant, because by then
 -- the pump is live.
 --
--- X-181: New.lua no longer calls this at all on a normal launch - the loader
--- marked the key it already authorized.  Its fallback (a launch with no mark)
--- passes `request_wait` too, so no call site blocks on the script thread.
+-- X-181: New.lua does not call this on a normal launch - it reads the native
+-- decision (__punk_key_decide: unlock=1, source=none = loader authority).  Its
+-- fallback passes `request_wait` too, so no call site blocks on the script
+-- thread.
 --
 -- FOURTH and optional, so the existing 1-, 2- and 3-argument call sites
 -- (Main.lua, New.lua) are untouched.
