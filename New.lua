@@ -8342,21 +8342,34 @@ task.spawn(function()
 		-- X-181: the loader already decided for this session and
 		-- __punk_authorize minted the token; its revalidation loop owns the
 		-- server conversation from here.  Re-asking here was a second POST per
-		-- launch, and this call path used the BLOCKING transport - measured at
-		-- 9434 ms on the script thread (X-182), which lost frames.
+		-- launch on the blocking transport.
 		--
-		-- If the loader marked the key, skip.  Otherwise validate through
-		-- request_wait (the async transport the loop uses); never the blocking
-		-- default.  A no-answer (nil) is not a refusal: the loader's
-		-- authorization stands and its loop locks only on a parsed false.
-		local __verified = nil
-		if getgenv then __verified = getgenv().PUNK_X_VERIFIED_KEY end
-		if __verified == nil then __verified = _G.PUNK_X_VERIFIED_KEY end
+		-- X-183: the pre-fix second POST's wall time is not in a surviving log
+		-- (the 21:38 run's log was replaced at 22:16:35), so it is not quoted.
+		-- The path is blocking by construction: httpRequest is synchronous on
+		-- the script thread and that call site passed no requestFn.
+		--
+		-- X-184: read the native decision, not a Lua-written global.  unlock=1
+		-- with source=none is the loader's own authority - a parsed Success or
+		-- a trusted record it just used.  A writable flag could skip the
+		-- validator with no server answer behind it.
+		local __native_ok, __unlock, __source = false, nil, nil
+		if type(__punk_key_decide) == "function" then
+			local __hwid = nil
+			if type(gethwid) == "function" then
+				local __okh, __h = pcall(gethwid)
+				if __okh and type(__h) == "string" then __hwid = __h end
+			end
+			local __okd, __u, __b, __iv, __s = pcall(__punk_key_decide, __hwid)
+			if __okd then
+				__native_ok, __unlock, __source = true, __u, __s
+			end
+		end
 
 		local valid, data
-		if __verified ~= nil and __verified == key then
+		if __native_ok and __unlock == true and __source == "none" then
 			valid, data = true, nil
-			print("[PUNK X] key: already verified by loader - no second POST")
+			print("[PUNK X] key: native decision unlock=1 source=none - no second POST")
 		elseif type(request_wait) == "function" then
 			valid, data = KeyLib.Validate(key, false, false, request_wait)
 			if valid == nil then
@@ -8388,8 +8401,6 @@ task.spawn(function()
     -- Clear keys for security
     getgenv().PUNK_X_KEY = nil
     _G.PUNK_X_KEY = nil
-    if getgenv then getgenv().PUNK_X_VERIFIED_KEY = nil end
-    _G.PUNK_X_VERIFIED_KEY = nil
     
     -- ✅ INITIALIZE FILE SYSTEM AFTER DELAY
     task.spawn(function()
