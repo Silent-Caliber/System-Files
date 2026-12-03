@@ -306,6 +306,13 @@ function KeySystem.Validate(key, Premium_Verification, silent, requestFn)
         .. " status=" .. tostring(response.StatusCode or response.Status or "n/a")
         .. " content_type=" .. (sentContentType and "1" or "0")
         .. " note=" .. tostring(data.Note or "-"))
+
+    -- X-192: the raw expiry, once, on the next key that has one.  Nobody has
+    -- seen this field's format; it is null for a permanent key, so the value
+    -- path has never run.  No behaviour change.
+    if data.Expire_Date ~= nil then
+        print("[PunkX] key: Expire_Date=" .. tostring(data.Expire_Date))
+    end
     
     -- 6. Apply Premium Verification (if requested)
     local isValid = isAuthenticated
