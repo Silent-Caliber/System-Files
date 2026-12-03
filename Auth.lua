@@ -294,6 +294,20 @@ function KeySystem.Validate(key, Premium_Verification, silent, requestFn)
         return nil, "Invalid JSON response"
     end
     
+    -- X-193 (found during X-180 4b): an HTTP-level refusal is NOT a key
+    -- refusal.  429 and 5xx carry no decision about the key.  device_measured:
+    -- a 429 body {"success":false,"message":"Rate limit exceeded for key
+    -- validation"} was parsed as valid=false, which deleted the record and
+    -- locked the session.  Return "no answer" so the caller retries (X-170
+    -- backoff) and never locks.
+    local httpStatus = tonumber(response.StatusCode or response.Status or 0)
+    if httpStatus == 429 or httpStatus >= 500 then
+        print("[auth] decision ok=nil status=" .. tostring(httpStatus)
+            .. " content_type=" .. (sentContentType and "1" or "0")
+            .. " note=http-error")
+        return nil, "HTTP " .. tostring(httpStatus)
+    end
+
     -- 5. Check Authentication
     local isAuthenticated = data.Authenticated_Status == "Success"
     local isPremium = data.Key_Premium or false
