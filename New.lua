@@ -8360,7 +8360,9 @@ task.spawn(function()
 				local __okh, __h = pcall(gethwid)
 				if __okh and type(__h) == "string" then __hwid = __h end
 			end
-			local __okd, __u, __b, __iv, __s = pcall(__punk_key_decide, __hwid)
+			-- X-194: pass the key this launch holds; a record for another
+			-- key is not this launch's authority.
+			local __okd, __u, __b, __iv, __s = pcall(__punk_key_decide, __hwid, key)
 			if __okd then
 				__native_ok, __unlock, __source = true, __u, __s
 			end
