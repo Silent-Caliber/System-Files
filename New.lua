@@ -3172,7 +3172,17 @@ G2L["14f"]["ApplyStrokeMode"] = Enum.ApplyStrokeMode.Border;
 -- StarterGui.ScreenGui.LocalScript
 local function C_2()
 local script = G2L["2"];
-	if not game:IsLoaded() then game.Loaded:Wait() end
+	local waited = 0
+	while not game:IsLoaded() and waited < 15 do
+		task.wait(0.25)
+		waited = waited + 0.25
+	end
+	if waited > 0 then
+		print("[PunkX][ui] waited " .. tostring(waited) .. "s for game.Loaded")
+	end
+	if waited >= 15 then
+		print("[PunkX][ui] game.Loaded never arrived after 15 s - building anyway")
+	end
 	
 	local ps = pcall(function()
     script.Parent.Parent = gethui and gethui() or game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
@@ -3284,7 +3294,17 @@ end
 	-- [[ 🛡️ FIX: CRITICAL WAIT ]]
 	-- If services are missing (because of lag or ban), wait safely instead of erroring
 	if not Players or not TweenService then
-		if not game:IsLoaded() then game.Loaded:Wait() end
+		local waited = 0
+		while not game:IsLoaded() and waited < 15 do
+			task.wait(0.25)
+			waited = waited + 0.25
+		end
+		if waited > 0 then
+			print("[PunkX][ui] waited " .. tostring(waited) .. "s for game.Loaded")
+		end
+		if waited >= 15 then
+			print("[PunkX][ui] game.Loaded never arrived after 15 s - building anyway")
+		end
 		-- Try one last fetch
 		Players = GetServiceSafe("Players")
 		TweenService = GetServiceSafe("TweenService")
