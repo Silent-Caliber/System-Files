@@ -6,6 +6,23 @@ if type(hookfunction) ~= "function" then
     hookfunction = function(original) return original end
 end
 
+-- X-209: bounded child wait.  Never park the UI build on a one-shot child.
+local function waitc(parent, name, seconds)
+    local t = 0
+    while t < (seconds or 10) do
+        local c = parent and parent:FindFirstChild(name)
+        if c then return c end
+        task.wait(0.25)
+        t = t + 0.25
+    end
+    local full = "nil"
+    if parent then
+        pcall(function() full = parent:GetFullName() end)
+    end
+    print("[PunkX][ui] waitc timeout " .. tostring(full) .. "." .. tostring(name))
+    return nil
+end
+
 -- Decryption function
 local function decrypt(str)
     local result = ""
@@ -34,7 +51,9 @@ local function GetSafeParent()
     end
     
     -- 3. RISKY: PlayerGui (Visible, fallback)
-    return game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
+    local player = game:GetService("Players").LocalPlayer
+    if not player then return nil end
+    return waitc(player, "PlayerGui", 10)
 end
 
 -- // 🛡️ SECURITY: RANDOM NAME //
@@ -3119,7 +3138,14 @@ local script = G2L["2"];
 	end
 	
 	local ps = pcall(function()
-		script.Parent.Parent = gethui and gethui() or game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
+		local parentGui = gethui and gethui() or nil
+		if not parentGui then
+			local localPlayer = game:GetService("Players").LocalPlayer
+			parentGui = localPlayer and waitc(localPlayer, "PlayerGui", 10)
+		end
+		if parentGui then
+			script.Parent.Parent = parentGui
+		end
 	end)
 	
 	local function deepCopy(tbl)
@@ -3167,11 +3193,16 @@ local script = G2L["2"];
 	local RunService = game:GetService("RunService");
 	local Players = game:GetService("Players");
 	local HttpService = game:GetService("HttpService");
-	local Main = script.Parent:WaitForChild("Main");
-	local Leftside = Main:WaitForChild("Leftside");
-	local Nav = Leftside:WaitForChild("Nav");
-	local Pages = Main:WaitForChild("Pages");
-	local EnableFrame = Main:WaitForChild("EnableFrame");
+	local Main = waitc(script.Parent, "Main", 10);
+	if not Main then return end
+	local Leftside = waitc(Main, "Leftside", 10);
+	if not Leftside then return end
+	local Nav = waitc(Leftside, "Nav", 10);
+	if not Nav then return end
+	local Pages = waitc(Main, "Pages", 10);
+	if not Pages then return end
+	local EnableFrame = waitc(Main, "EnableFrame", 10);
+	if not EnableFrame then return end
 	local Player = Players.LocalPlayer;
 	local KeyVailded = false;
 	local highlighter = nil;
@@ -4744,8 +4775,12 @@ NScript["6"]["Disabled"] = true;
 
 				if (Data.Editor.Tabs[ToTab] and not Data.Editor.IsSwitching) then
 					Data.Editor.IsSwitching = true;
-					local Editor = Pages:WaitForChild("Editor");
-					local EditorFrame = Editor:WaitForChild("Editor").Input;
+					local Editor = waitc(Pages, "Editor", 10);
+					if not Editor then return end
+					local EditorBox = waitc(Editor, "Editor", 10);
+					if not EditorBox then return end
+					local EditorFrame = waitc(EditorBox, "Input", 10);
+					if not EditorFrame then return end
 					local OldTab = Data.Editor.CurrentTab;
 					
 					if (OldTab and Data.Editor.Tabs[OldTab] and OldTab ~= Data.Editor.EditingSavedFile) then
@@ -4829,9 +4864,12 @@ NScript["6"]["Disabled"] = true;
 						new.BackgroundColor3 = Color3.fromRGB(0, 116, 217);
 					end
 				end
-				local Editor = Pages:WaitForChild("Editor");
-				local Panel = Editor:WaitForChild("Panel");
-				local EditorFrame = Editor:WaitForChild("Editor");
+				local Editor = waitc(Pages, "Editor", 10);
+				if not Editor then return end
+				local Panel = waitc(Editor, "Panel", 10);
+				if not Panel then return end
+				local EditorFrame = waitc(Editor, "Editor", 10);
+				if not EditorFrame then return end
 				
 				if ((total <= 0) or (Data.Editor.CurrentTab == nil)) then
 					EditorFrame.Visible = false;
@@ -5058,8 +5096,11 @@ NScript["6"]["Disabled"] = true;
 				end
 			}
 		};
-		local Settings = Pages:WaitForChild("Settings");
-		for _, v in pairs(Settings.Scripts:GetChildren()) do
+		local Settings = waitc(Pages, "Settings", 10);
+		if not Settings then return end
+		local SettingsScripts = waitc(Settings, "Scripts", 10);
+		if not SettingsScripts then return end
+		for _, v in pairs(SettingsScripts:GetChildren()) do
 			if SetData[v.Name] and SetData[v.Name].Type == "Slider" then
 				local UIS = game:GetService("UserInputService");
 				local Dragging = false;
@@ -5432,9 +5473,14 @@ NScript["6"]["Disabled"] = true;
 	end;
 
 	InitTabs.Editor = function()
-		local Editor = Pages:WaitForChild("Editor");
-		local Panel = Editor:WaitForChild("Panel");
-		local EditorFrame = Editor:WaitForChild("Editor");
+		local Editor = waitc(Pages, "Editor", 10);
+		if not Editor then return end
+		local Panel = waitc(Editor, "Panel", 10);
+		if not Panel then return end
+		local EditorFrame = waitc(Editor, "Editor", 10);
+		if not EditorFrame then return end
+		local EditorInput = waitc(EditorFrame, "Input", 10);
+		if not EditorInput then return end
 		local Method = "Activated";
 		
 Panel.Execute[Method]:Connect(function()
@@ -5539,7 +5585,10 @@ end)
 	end;
 
 	InitTabs.Search = function()
-		local Search = Pages:WaitForChild("Search");
+		local Search = waitc(Pages, "Search", 10);
+		if not Search then return end
+		local SearchScripts = waitc(Search, "Scripts", 10);
+		if not SearchScripts then return end
 		local TagsValid = {
 			Key = function(sData) return sData.key; end,
 			Universal = function(sData) return sData.isUniversal; end,
