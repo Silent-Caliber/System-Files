@@ -6,6 +6,23 @@ if type(hookfunction) ~= "function" then
     hookfunction = function(original) return original end
 end
 
+-- X-209: bounded child wait.  Never park the UI build on a one-shot child.
+local function waitc(parent, name, seconds)
+    local t = 0
+    while t < (seconds or 10) do
+        local c = parent and parent:FindFirstChild(name)
+        if c then return c end
+        task.wait(0.25)
+        t = t + 0.25
+    end
+    local full = "nil"
+    if parent then
+        pcall(function() full = parent:GetFullName() end)
+    end
+    print("[PunkX][ui] waitc timeout " .. tostring(full) .. "." .. tostring(name))
+    return nil
+end
+
 -- // 🛡️ STEALTH MODE: SILENCE CONSOLE //
 --local _original_print = print
 --local _original_warn = warn
@@ -3185,7 +3202,14 @@ local script = G2L["2"];
 	end
 	
 	local ps = pcall(function()
-    script.Parent.Parent = gethui and gethui() or game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
+    local parentGui = gethui and gethui() or nil
+    if not parentGui then
+        local localPlayer = game:GetService("Players").LocalPlayer
+        parentGui = localPlayer and waitc(localPlayer, "PlayerGui", 10)
+    end
+    if parentGui then
+        script.Parent.Parent = parentGui
+    end
 end)
 
 -- 🟢 ADD THIS SAFE THEME GETTER
@@ -3309,11 +3333,16 @@ end
 		Players = GetServiceSafe("Players")
 		TweenService = GetServiceSafe("TweenService")
 	end
-	local Main = script.Parent:WaitForChild("Main");
-	local Leftside = Main:WaitForChild("Leftside");
-	local Nav = Leftside:WaitForChild("Nav");
-	local Pages = Main:WaitForChild("Pages");
-	local EnableFrame = Main:WaitForChild("EnableFrame");
+	local Main = waitc(script.Parent, "Main", 10);
+	if not Main then return end
+	local Leftside = waitc(Main, "Leftside", 10);
+	if not Leftside then return end
+	local Nav = waitc(Leftside, "Nav", 10);
+	if not Nav then return end
+	local Pages = waitc(Main, "Pages", 10);
+	if not Pages then return end
+	local EnableFrame = waitc(Main, "EnableFrame", 10);
+	if not EnableFrame then return end
 	local Player = Players.LocalPlayer;
 	local KeyVailded = false;
 	local function hideUI(bool, forKey)
@@ -4110,8 +4139,12 @@ UIEvents.Search = {
 				end
 
 				if Data.Editor.Tabs[ToTab] then
-					local Editor = Pages:WaitForChild("Editor");
-					local EditorFrame = Editor:WaitForChild("Editor").Input; -- This is the TextBox
+					local Editor = waitc(Pages, "Editor", 10);
+					if not Editor then return end
+					local EditorBox = waitc(Editor, "Editor", 10);
+					if not EditorBox then return end
+					local EditorFrame = waitc(EditorBox, "Input", 10); -- This is the TextBox
+					if not EditorFrame then return end
 					local OldTab = Data.Editor.CurrentTab;
 
 					-- 1. Save the old tab as RAW text before leaving it
@@ -4196,9 +4229,12 @@ UIEvents.Search = {
 					end
 				end
 				
-				local Editor = Pages:WaitForChild("Editor");
-				local Panel = Editor:WaitForChild("Panel");
-				local EditorFrame = Editor:WaitForChild("Editor");
+				local Editor = waitc(Pages, "Editor", 10);
+				if not Editor then return end
+				local Panel = waitc(Editor, "Panel", 10);
+				if not Panel then return end
+				local EditorFrame = waitc(Editor, "Editor", 10);
+				if not EditorFrame then return end
 				
 				if ((total <= 0) or (Data.Editor.CurrentTab == nil)) then
 					EditorFrame.Visible = false; Panel.Visible = false;
@@ -4428,11 +4464,14 @@ Executor = {
 	};
 
  -- 🟢 UI FIX: PREVENT CLICK-THROUGH
-    local Popups = script.Parent:WaitForChild("Popups")
+    local Popups = waitc(script.Parent, "Popups", 10)
+    if not Popups then return end
+    local PopupMain = waitc(Popups, "Main", 10)
+    if not PopupMain then return end
     Popups.Active = true          -- Blocks clicks from going behind
     Popups.Selectable = true
-    Popups.Main.Active = true     -- Blocks clicks inside the box
-    Popups.Main.Selectable = true
+    PopupMain.Active = true     -- Blocks clicks inside the box
+    PopupMain.Selectable = true
 
 	
 
@@ -4544,8 +4583,10 @@ local function loadSettings()
         -- CLONED_Detectedly.delfile("Punk-X-Files/theme.json") -- REMOVED
     end
     
-    local Settings = Pages:WaitForChild("Settings")
-    local Scripts = Settings.Scripts
+    local Settings = waitc(Pages, "Settings", 10)
+    if not Settings then return end
+    local Scripts = waitc(Settings, "Scripts", 10)
+    if not Scripts then return end
     
     -- Clear old UI
     for _, child in pairs(Scripts:GetChildren()) do
@@ -7241,11 +7282,16 @@ InitTabs.Saved = function()
 	end;
 
 	InitTabs.Editor = function()
-    local Editor = Pages:WaitForChild("Editor");
-    local Panel = Editor:WaitForChild("Panel");
-    local EditorFrame = Editor:WaitForChild("Editor"); 
-    local RealInput = EditorFrame:WaitForChild("Input");
-    local Lines = EditorFrame:WaitForChild("Lines");
+    local Editor = waitc(Pages, "Editor", 10);
+    if not Editor then return end
+    local Panel = waitc(Editor, "Panel", 10);
+    if not Panel then return end
+    local EditorFrame = waitc(Editor, "Editor", 10); 
+    if not EditorFrame then return end
+    local RealInput = waitc(EditorFrame, "Input", 10);
+    if not RealInput then return end
+    local Lines = waitc(EditorFrame, "Lines", 10);
+    if not Lines then return end
     
     local Method = "MouseButton1Click"; 
     local autoSaveDebounce = nil 
@@ -7443,9 +7489,12 @@ safeConnect("Paste", function()
 end;
 
 InitTabs.Search = function()
-	local Search = Pages:WaitForChild("Search");
-	local Scripts = Search.Scripts;
-	local SearchBox = Search.TextBox;  -- 🟢 This should already exist, if not add it
+	local Search = waitc(Pages, "Search", 10);
+	if not Search then return end
+	local Scripts = waitc(Search, "Scripts", 10);
+	if not Scripts then return end
+	local SearchBox = waitc(Search, "TextBox", 10);
+	if not SearchBox then return end
 
   -- 🟢 LOAD THEME FIRST
     local currentTheme = getgenv().CurrentTheme or Color3.fromRGB(160, 85, 255)
