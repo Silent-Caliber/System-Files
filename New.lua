@@ -8574,7 +8574,30 @@ end;
 C_2()
 
 __px_stage("finished")
+
+-- X-228: name the caller.  The first build of a realm is the join; every later
+-- one arrives with the reason the guard set before invoking the rebuild.
+local __px_caller = "join"
+
+do
+    local n = 0
+    local why = nil
+
+    pcall(function()
+        n = tonumber(getgenv().__PUNK_UI_BUILD_COUNT) or 0
+        why = getgenv().__PUNK_UI_BUILD_CALLER
+    end)
+
+    if type(why) == "string" and n > 0 then
+        __px_caller = why
+    end
+
+    pcall(function()
+        getgenv().__PUNK_UI_BUILD_COUNT = n + 1
+    end)
+end
+
 pcall(function()
-    print(string.format("[PunkX][ui] build_ms=%d",
-        math.floor((os.clock() - __px_t0) * 1000)))
+    print(string.format("[PunkX][ui] build_ms=%d caller=%s",
+        math.floor((os.clock() - __px_t0) * 1000), __px_caller))
 end)
