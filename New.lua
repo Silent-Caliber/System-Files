@@ -94,10 +94,10 @@ local randomName = safeGenerateGUID()
 -- guarded so this chunk still runs if it is absent.
 local __px_t0 = os.clock()
 local function __px_stage(name)
-    if type(_punk_logi) == "function" then
-        pcall(_punk_logi, string.format("[ui] stage %s t=%d", name,
+    pcall(function()
+        print(string.format("[PunkX][ui] stage %s t=%d", name,
             math.floor((os.clock() - __px_t0) * 1000)))
-    end
+    end)
 end
 __px_stage("tree-start")
 G2L["1"] = Instance.new("ScreenGui")
@@ -8584,7 +8584,7 @@ end;
 C_2()
 
 __px_stage("finished")
-if type(_punk_logi) == "function" then
-    pcall(_punk_logi, string.format("[ui] build_ms=%d",
+pcall(function()
+    print(string.format("[PunkX][ui] build_ms=%d",
         math.floor((os.clock() - __px_t0) * 1000)))
-end
+end)
