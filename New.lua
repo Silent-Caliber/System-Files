@@ -702,8 +702,6 @@ G2L["ExecIcon"]["Name"] = [[Icon]];
 G2L["ExecIcon"]["Position"] = UDim2.new(0.5, 0, 0.5, 0);
 
 
-__px_stage("tree-part1")
-task.wait()
 -- StarterGui.ScreenGui.LocalScript.SaveTemplate.Misc.Panel.UIScale
 G2L["3c"] = Instance.new("UIScale", G2L["33"]);
 G2L["3c"]["Scale"] = 0.9;
@@ -1285,8 +1283,6 @@ G2L["73"]["Name"] = [[Console]];
 
 
 
-__px_stage("tree-part2")
-task.wait()
 -- StarterGui.ScreenGui.Main.Leftside.Nav.Page2.Console.SizeRatio
 G2L["74"] = Instance.new("UIAspectRatioConstraint", G2L["73"]);
 G2L["74"]["DominantAxis"] = Enum.DominantAxis.Height;
@@ -1947,8 +1943,6 @@ G2L["b1"]["PaddingLeft"] = UDim.new(0, 2);
 
 
 
-__px_stage("tree-part3")
-task.wait()
 -- StarterGui.ScreenGui.Main.Pages.UIPadding
 G2L["b2"] = Instance.new("UIPadding", G2L["78"]);
 G2L["b2"]["PaddingRight"] = UDim.new(0, 12);
@@ -2496,8 +2490,6 @@ G2L["ee"]["AspectRatio"] = 1.90335;
 
 
 
-__px_stage("tree-part4")
-task.wait()
 -- StarterGui.ScreenGui.Main.Pages.Settings.Scripts.UITransparency
 G2L["ef"] = Instance.new("CanvasGroup", G2L["db"]);
 G2L["ef"]["BorderSizePixel"] = 0;
@@ -3071,8 +3063,6 @@ G2L["141"]["SortOrder"] = Enum.SortOrder.LayoutOrder;
 
 
 
-__px_stage("tree-part5")
-task.wait()
 -- StarterGui.ScreenGui.Popups.Main.TextLabel
 G2L["142"] = Instance.new("TextLabel", G2L["13f"]);
 G2L["142"]["TextWrapped"] = true;
