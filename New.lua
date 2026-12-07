@@ -90,6 +90,16 @@ local randomName = safeGenerateGUID()
 -- Properties before parenting: Roblox's respawn reset only spares a
 -- ScreenGui whose ResetOnSpawn is already false when it enters the
 -- container, and a UI created just before a spawn is otherwise cleared.
+-- X-221: build timeline.  _punk_logi is the executor native log bridge;
+-- guarded so this chunk still runs if it is absent.
+local __px_t0 = os.clock()
+local function __px_stage(name)
+    if type(_punk_logi) == "function" then
+        pcall(_punk_logi, string.format("[ui] stage %s t=%d", name,
+            math.floor((os.clock() - __px_t0) * 1000)))
+    end
+end
+__px_stage("tree-start")
 G2L["1"] = Instance.new("ScreenGui")
 G2L["1"].Name = randomName
 G2L["1"]["IgnoreGuiInset"] = true
@@ -691,6 +701,9 @@ G2L["ExecIcon"]["BackgroundTransparency"] = 1;
 G2L["ExecIcon"]["Name"] = [[Icon]];
 G2L["ExecIcon"]["Position"] = UDim2.new(0.5, 0, 0.5, 0);
 
+
+__px_stage("tree-part1")
+task.wait()
 -- StarterGui.ScreenGui.LocalScript.SaveTemplate.Misc.Panel.UIScale
 G2L["3c"] = Instance.new("UIScale", G2L["33"]);
 G2L["3c"]["Scale"] = 0.9;
@@ -1271,6 +1284,9 @@ G2L["73"]["Text"] = [[]];
 G2L["73"]["Name"] = [[Console]];
 
 
+
+__px_stage("tree-part2")
+task.wait()
 -- StarterGui.ScreenGui.Main.Leftside.Nav.Page2.Console.SizeRatio
 G2L["74"] = Instance.new("UIAspectRatioConstraint", G2L["73"]);
 G2L["74"]["DominantAxis"] = Enum.DominantAxis.Height;
@@ -1930,6 +1946,9 @@ G2L["b1"]["PaddingRight"] = UDim.new(0, 2);
 G2L["b1"]["PaddingLeft"] = UDim.new(0, 2);
 
 
+
+__px_stage("tree-part3")
+task.wait()
 -- StarterGui.ScreenGui.Main.Pages.UIPadding
 G2L["b2"] = Instance.new("UIPadding", G2L["78"]);
 G2L["b2"]["PaddingRight"] = UDim.new(0, 12);
@@ -2476,6 +2495,9 @@ G2L["ee"] = Instance.new("UIAspectRatioConstraint", G2L["e6"]);
 G2L["ee"]["AspectRatio"] = 1.90335;
 
 
+
+__px_stage("tree-part4")
+task.wait()
 -- StarterGui.ScreenGui.Main.Pages.Settings.Scripts.UITransparency
 G2L["ef"] = Instance.new("CanvasGroup", G2L["db"]);
 G2L["ef"]["BorderSizePixel"] = 0;
@@ -3048,6 +3070,9 @@ G2L["141"]["Padding"] = UDim.new(0, 12);
 G2L["141"]["SortOrder"] = Enum.SortOrder.LayoutOrder;
 
 
+
+__px_stage("tree-part5")
+task.wait()
 -- StarterGui.ScreenGui.Popups.Main.TextLabel
 G2L["142"] = Instance.new("TextLabel", G2L["13f"]);
 G2L["142"]["TextWrapped"] = true;
@@ -8557,3 +8582,9 @@ end  -- 🔴 4TH END (closes the outer block, probably "do" from line ~2640)
 	end);
 end;
 C_2()
+
+__px_stage("finished")
+if type(_punk_logi) == "function" then
+    pcall(_punk_logi, string.format("[ui] build_ms=%d",
+        math.floor((os.clock() - __px_t0) * 1000)))
+end
